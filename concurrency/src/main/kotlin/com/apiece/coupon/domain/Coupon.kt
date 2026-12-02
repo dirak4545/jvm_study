@@ -19,7 +19,7 @@ import java.time.LocalDateTime
 @Entity
 @Table(name = "coupon")
 class Coupon(
-    @Column(nullable = false, length = 80)
+    @Column(nullable = false, length = 80) // 쿠폰 이름
     var name: String,
 
     @Column(name = "total_quantity", nullable = false)
