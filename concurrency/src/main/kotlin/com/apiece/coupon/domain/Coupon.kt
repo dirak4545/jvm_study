@@ -45,6 +45,7 @@ class Coupon(
     fun isBookingOpen(now: LocalDateTime): Boolean =
         startsAt?.let { !now.isBefore(it) } ?: true
 
-    /** 발급 수량이 총 발급 한도에 도달했는지 확인합니다. */
-    fun isSoldOut(): Boolean = issuedQuantity >= totalQuantity
+    // /** 발급 수량이 총 발급 한도에 도달했는지 확인합니다. */
+    // fun isSoldOut(): Boolean = issuedQuantity >= totalQuantity
+    //redis lua 스크립트로 발급 수량을 관리하므로, isSoldOut() 메서드는 더 이상 필요하지 않습니다.
 }

@@ -18,26 +18,28 @@ import java.time.LocalDateTime
 class CouponService(
     private val couponRepository: CouponRepository,
     private val issuanceRepository: IssuanceRepository,
+    private val couponIssuer: CouponIssuer
 ) {
 
     /** 요청의 수량, 유효기간, 시작 시각으로 쿠폰 행사를 만들어 저장합니다. */
     @Transactional
     fun createCoupon(request: CreateCouponRequest): Coupon {
-        val coupon = Coupon(
-            name = request.name,
-            totalQuantity = request.totalQuantity,
-            validityDays = request.validityDays,
-            startsAt = request.startsAt,
+        val coupon = couponRepository.save(
+            Coupon(
+                name = request.name,
+                totalQuantity = request.totalQuantity,
+                validityDays = request.validityDays,
+                startsAt = request.startsAt,
+            )
         )
-        return couponRepository.save(coupon)
+        couponIssuer.initStock(coupon.id!!, coupon.totalQuantity)
+        return coupon
     }
 
-    // v0: 동시성 방어 의도적 제외. v1(02-coupon-concurrency-design.md)에서 해결.
     /**
-     * 시작 시각, 잔여 수량, 중복 발급 여부를 순서대로 확인한 뒤 쿠폰을 발급합니다.
+     * 시작 시각과 중복 발급 여부를 확인한 뒤 Redis에서 재고를 차감합니다.
      *
-     * 발급 수량 변경은 JPA 변경 감지로 반영되며, 발급 내역과 같은 트랜잭션에서 커밋됩니다.
-     * 이 버전은 조회한 수량을 기준으로 검사한 뒤 갱신하므로, 동시 요청이 같은 잔여 수량을 읽을 수 있습니다.
+     * DB 발급 수량은 UPDATE 쿼리로 증가하며, 발급 내역과 같은 트랜잭션에서 커밋됩니다.
      *
      * @throws CouponNotFoundException [couponId]에 해당하는 행사가 없을 때 발생합니다.
      * @throws NotStartedException 발급 시작 시각 전에 요청하면 발생합니다.
@@ -50,18 +52,15 @@ class CouponService(
             .orElseThrow { CouponNotFoundException() }
 
         val now = LocalDateTime.now()
-
         if (!coupon.isBookingOpen(now)) {
             throw NotStartedException()
-        }
-        if (coupon.isSoldOut()) {
-            throw SoldOutException()
         }
         if (issuanceRepository.existsByUserIdAndCouponId(userId, couponId)) {
             throw AlreadyIssuedException()
         }
 
-        coupon.issuedQuantity++
+        couponIssuer.tryIssue(couponId)
+        couponRepository.increaseIssuedQuantity(couponId)
 
         return issuanceRepository.save(
             Issuance(

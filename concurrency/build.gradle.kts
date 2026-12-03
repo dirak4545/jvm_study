@@ -58,7 +58,7 @@ jib {
         }
     }
     to {
-        image = "jvm-study-coupon:part-1"
+        image = "coupon-service:latest"
     }
     container {
         mainClass = "com.apiece.coupon.CouponApplicationKt"
