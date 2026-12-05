@@ -30,7 +30,7 @@ services:
       retries: 20
 
   coupon-service:
-    # 이미지 빌드: coupon-service/coupon 디렉토리에서 ./gradlew jibDockerBuild
+    # 이미지 빌드: 저장소 루트에서 ./gradlew :concurrency:jibDockerBuild
     image: coupon-service:latest
     depends_on:
       mysql:

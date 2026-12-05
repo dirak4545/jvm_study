@@ -44,7 +44,4 @@ class Coupon(
     /** [now]가 발급 시작 시각에 도달했거나 시작 시각이 설정되지 않았으면 `true`를 반환합니다. */
     fun isBookingOpen(now: LocalDateTime): Boolean =
         startsAt?.let { !now.isBefore(it) } ?: true
-
-    /** 발급 수량이 총 발급 한도에 도달했는지 확인합니다. */
-    fun isSoldOut(): Boolean = issuedQuantity >= totalQuantity
 }
