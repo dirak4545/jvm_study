@@ -1,0 +1,25 @@
+spring:
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:localhost}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+  application:
+    name: coupon
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3306/coupon}
+    username: ${SPRING_DATASOURCE_USERNAME:coupon}
+    password: ${SPRING_DATASOURCE_PASSWORD:coupon}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    show-sql: true
+  mvc:
+    problemdetails:
+      enabled: true
+
+logging:
+  level:
+    com.apiece.coupon: DEBUG
+    org.hibernate.SQL: DEBUG
+    org.hibernate.orm.jdbc.bind: TRACE
