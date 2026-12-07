@@ -46,6 +46,6 @@ class AlreadyUsedException(message: String = "이미 사용된 쿠폰입니다")
 class ExpiredException(message: String = "유효기간이 만료된 쿠폰입니다") :
     DomainException("EXPIRED", HttpStatus.CONFLICT, message)
 
-/** 큐가 일시적으로 찼을 때 발생합니다. */
+/** 발급 대기 큐(실행기 큐)가 일시적으로 가득 찼을 때 발생합니다. */
 class QueueFullException(message: String = "발급 큐가 일시적으로 가득 찼습니다") :
     DomainException("QUEUE_FULL", HttpStatus.SERVICE_UNAVAILABLE, message)

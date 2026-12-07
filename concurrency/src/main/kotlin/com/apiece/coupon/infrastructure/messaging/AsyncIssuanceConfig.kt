@@ -1,0 +1,28 @@
+package com.apiece.coupon.infrastructure.messaging
+
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+import org.springframework.scheduling.annotation.EnableAsync
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
+import java.util.concurrent.Executor
+
+const val ISSUANCE_TASK_EXECUTOR = "issuanceTaskExecutor"
+
+/** 발급 이벤트를 처리할 전용 스레드 풀. 3-2a의 큐 + 워커 1개와 같은 구성입니다. */
+@Configuration
+@EnableAsync
+class AsyncIssuanceConfig {
+
+    @Bean(name = [ISSUANCE_TASK_EXECUTOR])
+    fun issuanceTaskExecutor(): Executor {
+        val executor = ThreadPoolTaskExecutor()
+        executor.corePoolSize = 1
+        executor.maxPoolSize = 1
+        executor.queueCapacity = 10_000
+        executor.setThreadNamePrefix("issuance-async-")
+        executor.setWaitForTasksToCompleteOnShutdown(true)
+        executor.setAwaitTerminationSeconds(30)
+        executor.initialize()
+        return executor
+    }
+}
