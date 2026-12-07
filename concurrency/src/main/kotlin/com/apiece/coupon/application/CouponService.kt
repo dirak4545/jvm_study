@@ -62,6 +62,7 @@ class CouponService(
         val remainingInDatabase = (coupon.totalQuantity - coupon.issuedQuantity).coerceAtLeast(0)
         couponIssuer.tryIssue(couponId, userId, remainingInDatabase)
 
+        /** 만료 시점 = 현재 시간 + 유효일자 */
         val expiresAt = now.plusDays(coupon.validityDays.toLong())
         issuanceQueue.enqueue(
             IssuanceRequested(

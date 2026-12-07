@@ -10,12 +10,15 @@ import java.util.concurrent.TimeUnit
 class InMemoryIssuanceQueue {
     private val queue = LinkedBlockingQueue<IssuanceRequested>(CAPACITY)
 
+    /** 큐에 삽입 */
     fun enqueue(event: IssuanceRequested) {
         if (!queue.offer(event)) throw QueueFullException()
     }
 
+    /** 큐에서 꺼내기, 폴링 */
     fun poll(): IssuanceRequested? = queue.poll(POLL_TIMEOUT_MS, TimeUnit.MILLISECONDS)
 
+    /** 큐의 크기*/
     fun size(): Int = queue.size
 
     companion object {

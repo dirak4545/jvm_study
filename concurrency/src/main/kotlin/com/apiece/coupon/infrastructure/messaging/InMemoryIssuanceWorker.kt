@@ -8,7 +8,8 @@ import kotlin.concurrent.thread
 
 private val log = KotlinLogging.logger {}
 
-/** 큐에서 꺼내 DB에 쓰는 백그라운드 스레드 */
+/** 큐에서 꺼내 DB에 쓰는 백그라운드 스레드
+ * Singleton으로*/
 @Component
 class InMemoryIssuanceWorker(
     private val inMemoryIssuanceQueue: InMemoryIssuanceQueue,
