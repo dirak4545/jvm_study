@@ -3,11 +3,12 @@ package com.apiece.coupon.application
 import com.apiece.coupon.api.dto.CreateCouponRequest
 import com.apiece.coupon.domain.Coupon
 import com.apiece.coupon.domain.CouponRepository
-import com.apiece.coupon.domain.Issuance
-import com.apiece.coupon.domain.IssuanceRepository
+import com.apiece.coupon.infrastructure.messaging.InMemoryIssuanceQueue
+import com.apiece.coupon.infrastructure.messaging.IssuanceRequested
 import com.apiece.coupon.support.AlreadyIssuedException
 import com.apiece.coupon.support.CouponNotFoundException
 import com.apiece.coupon.support.NotStartedException
+import com.apiece.coupon.support.QueueFullException
 import com.apiece.coupon.support.SoldOutException
 import io.mockk.every
 import io.mockk.mockk
@@ -19,14 +20,14 @@ import java.time.LocalDateTime
 import java.util.Optional
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 
 class CouponServiceTest {
 
     private val couponRepository = mockk<CouponRepository>()
-    private val issuanceRepository = mockk<IssuanceRepository>()
     private val couponIssuer = mockk<CouponIssuer>(relaxUnitFun = true)
-    private val service = CouponService(couponRepository, issuanceRepository, couponIssuer)
+    private val issuanceQueue = mockk<InMemoryIssuanceQueue>(relaxUnitFun = true)
+    private val service = CouponService(couponRepository, couponIssuer, issuanceQueue)
 
     @Test
     fun `행사 생성하면 저장된 ID로 Redis 재고 초기화`() {
@@ -41,24 +42,24 @@ class CouponServiceTest {
     }
 
     @Test
-    fun `Redis 재고 확보 후 DB 발급 수량과 이력 저장`() {
+    fun `Redis 재고 확보 후 발급 요청을 큐에 넣고 id 없는 Issuance 반환`() {
         val coupon = coupon(id = 1L, totalQuantity = 10, issuedQuantity = 5)
-        val captured = slot<Issuance>()
+        val captured = slot<IssuanceRequested>()
         every { couponRepository.findById(1L) } returns Optional.of(coupon)
-        every { issuanceRepository.existsByUserIdAndCouponId(42L, 1L) } returns false
-        every { couponRepository.incrementIssuedQuantity(1L) } returns 1
-        every { issuanceRepository.save(capture(captured)) } answers { captured.captured.also { it.id = 99L } }
+        every { issuanceQueue.enqueue(capture(captured)) } returns Unit
 
         val result = service.issue(1L, 42L)
 
         verifyOrder {
-            couponIssuer.tryIssue(1L, 5)
-            couponRepository.incrementIssuedQuantity(1L)
-            issuanceRepository.save(any())
+            couponIssuer.tryIssue(1L, 42L, 5)
+            issuanceQueue.enqueue(any())
         }
+        assertEquals(1L, captured.captured.couponId)
+        assertEquals(42L, captured.captured.userId)
         assertEquals(42L, result.userId)
         assertEquals(1L, result.couponId)
-        assertNotNull(result.expiresAt)
+        assertEquals(captured.captured.expiresAt, result.expiresAt)
+        assertNull(result.id) // 비동기 저장이라 아직 DB id 없음
     }
 
     @Test
@@ -75,22 +76,29 @@ class CouponServiceTest {
     }
 
     @Test
-    fun `Redis에서 매진이면 DB에 발급을 기록하지 않음`() {
+    fun `Redis에서 매진이면 큐에 넣지 않음`() {
         every { couponRepository.findById(1L) } returns Optional.of(coupon(id = 1L, totalQuantity = 5, issuedQuantity = 5))
-        every { issuanceRepository.existsByUserIdAndCouponId(42L, 1L) } returns false
-        every { couponIssuer.tryIssue(1L, 0) } throws SoldOutException()
+        every { couponIssuer.tryIssue(1L, 42L, 0) } throws SoldOutException()
 
         assertFailsWith<SoldOutException> { service.issue(1L, 42L) }
-        verify(exactly = 0) { couponRepository.incrementIssuedQuantity(any()) }
-        verify(exactly = 0) { issuanceRepository.save(any()) }
+        verify(exactly = 0) { issuanceQueue.enqueue(any()) }
     }
 
     @Test
-    fun `이미 발급된 사용자면 AlreadyIssuedException`() {
+    fun `Redis에서 이미 발급된 사용자면 AlreadyIssuedException 전파 (큐에 넣지 않음)`() {
         every { couponRepository.findById(1L) } returns Optional.of(coupon(id = 1L))
-        every { issuanceRepository.existsByUserIdAndCouponId(42L, 1L) } returns true
+        every { couponIssuer.tryIssue(1L, 42L, any()) } throws AlreadyIssuedException()
+
         assertFailsWith<AlreadyIssuedException> { service.issue(1L, 42L) }
-        verify(exactly = 0) { couponIssuer.tryIssue(any(), any()) }
+        verify(exactly = 0) { issuanceQueue.enqueue(any()) }
+    }
+
+    @Test
+    fun `큐가 가득 차면 QueueFullException 전파`() {
+        every { couponRepository.findById(1L) } returns Optional.of(coupon(id = 1L))
+        every { issuanceQueue.enqueue(any()) } throws QueueFullException()
+
+        assertFailsWith<QueueFullException> { service.issue(1L, 42L) }
     }
 
     private fun coupon(

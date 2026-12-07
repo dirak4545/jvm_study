@@ -4,7 +4,8 @@ import com.apiece.coupon.api.dto.CreateCouponRequest
 import com.apiece.coupon.domain.Coupon
 import com.apiece.coupon.domain.CouponRepository
 import com.apiece.coupon.domain.Issuance
-import com.apiece.coupon.domain.IssuanceRepository
+import com.apiece.coupon.infrastructure.messaging.InMemoryIssuanceQueue
+import com.apiece.coupon.infrastructure.messaging.IssuanceRequested
 import com.apiece.coupon.support.AlreadyIssuedException
 import com.apiece.coupon.support.CouponNotFoundException
 import com.apiece.coupon.support.NotStartedException
@@ -17,8 +18,8 @@ import java.time.LocalDateTime
 @Service
 class CouponService(
     private val couponRepository: CouponRepository,
-    private val issuanceRepository: IssuanceRepository,
     private val couponIssuer: CouponIssuer,
+    private val issuanceQueue: InMemoryIssuanceQueue,
 ) {
 
     /** 쿠폰 행사를 저장한 뒤 생성된 ID로 Redis 재고를 초기화합니다. */
@@ -37,16 +38,17 @@ class CouponService(
     }
 
     /**
-     * 시작 시각과 중복 발급 여부를 확인한 뒤 Redis에서 재고를 확보합니다.
+     * 시작 시각을 확인한 뒤 Redis Lua로 중복 발급 여부와 재고를 한 번에 확보합니다.
      *
-     * DB 발급 수량 증가와 발급 이력 저장을 같은 트랜잭션에서 처리합니다.
+     * DB 발급 수량 증가와 발급 이력 저장은 [InMemoryIssuanceQueue]에 넣어 워커가 비동기로 처리합니다.
+     * 그래서 반환하는 [Issuance]에는 아직 DB id가 없습니다.
      *
      * @throws CouponNotFoundException [couponId]에 해당하는 행사가 없을 때 발생합니다.
      * @throws NotStartedException 발급 시작 시각 전에 요청하면 발생합니다.
      * @throws SoldOutException 발급 수량이 총수량에 도달했을 때 발생합니다.
      * @throws AlreadyIssuedException [userId]가 이 행사의 쿠폰을 이미 발급받았을 때 발생합니다.
+     * @throws com.apiece.coupon.support.QueueFullException 발급 큐가 가득 찼을 때 발생합니다.
      */
-    @Transactional
     fun issue(couponId: Long, userId: Long): Issuance {
         val coupon = couponRepository.findById(couponId)
             .orElseThrow { CouponNotFoundException() }
@@ -56,21 +58,25 @@ class CouponService(
         if (!coupon.isBookingOpen(now)) {
             throw NotStartedException()
         }
-        if (issuanceRepository.existsByUserIdAndCouponId(userId, couponId)) {
-            throw AlreadyIssuedException()
-        }
 
         val remainingInDatabase = (coupon.totalQuantity - coupon.issuedQuantity).coerceAtLeast(0)
-        couponIssuer.tryIssue(couponId, remainingInDatabase)
-        couponRepository.incrementIssuedQuantity(couponId)
+        couponIssuer.tryIssue(couponId, userId, remainingInDatabase)
 
-        return issuanceRepository.save(
-            Issuance(
-                userId = userId,
+        val expiresAt = now.plusDays(coupon.validityDays.toLong())
+        issuanceQueue.enqueue(
+            IssuanceRequested(
                 couponId = couponId,
+                userId = userId,
                 issuedAt = now,
-                expiresAt = now.plusDays(coupon.validityDays.toLong()),
+                expiresAt = expiresAt,
             )
+        )
+
+        return Issuance(
+            userId = userId,
+            couponId = couponId,
+            issuedAt = now,
+            expiresAt = expiresAt,
         )
     }
 }
