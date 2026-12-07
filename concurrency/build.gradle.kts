@@ -5,7 +5,7 @@ plugins {
     kotlin("plugin.spring")
     kotlin("plugin.jpa") version "2.4.21"
     id("org.springframework.boot")
-    id("com.google.cloud.tools.jib") version "3.4.4"
+    id("com.google.cloud.tools.jib") version "3.5.5"
 }
 
 group = "com.apiece"
