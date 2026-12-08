@@ -1,4 +1,6 @@
 spring:
+  kafka:
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
   data:
     redis:
       host: ${SPRING_DATA_REDIS_HOST:localhost}
@@ -13,13 +15,13 @@ spring:
     hibernate:
       ddl-auto: update
     open-in-view: false
-    show-sql: true
+    show-sql: false
   mvc:
     problemdetails:
       enabled: true
 
 logging:
   level:
-    com.apiece.coupon: DEBUG
-    org.hibernate.SQL: DEBUG
-    org.hibernate.orm.jdbc.bind: TRACE
+    com.apiece.coupon: INFO
+    org.hibernate.SQL: WARN
+    org.hibernate.orm.jdbc.bind: WARN
